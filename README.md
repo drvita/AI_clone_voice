@@ -112,3 +112,37 @@ El frontend de Next.js actúa como proxy seguro para evitar exponer directamente
   * `text` (str, opcional): Texto a sintetizar.
   * `file` (file, opcional): Archivo de audio de entrada a transcribir y sintetizar.
 * **Respuesta:** Archivo de audio de salida (`audio/wav`) que contiene la voz sintetizada.
+
+---
+
+## Cambiador de Voz en Vivo en Terminal (CLI)
+
+El script interactivo en `live/voice_changer.py` permite capturar audio de su micrófono en tiempo real, detectar cuando termina de hablar utilizando un algoritmo de **Detección de Actividad de Voz (VAD)** basado en energía, enviar el segmento a la API para su transformación, y reproducir el resultado a través de un canal virtual de audio loopback (como **BlackHole** o **VB-Cable**).
+
+### Requisitos previos en macOS:
+Para que otras aplicaciones (Discord, Zoom, etc.) escuchen su voz transformada:
+1. Instale BlackHole (e.g. `brew install blackhole-2ch`).
+2. BlackHole aparecerá como un dispositivo de salida virtual en el script, y como micrófono de entrada en sus aplicaciones de comunicación.
+
+### Uso del Cambiador de Voz:
+
+1. Asegúrese de que su entorno virtual de Python esté activo:
+   ```bash
+   source .venv/bin/activate
+   ```
+2. Ejecute el comando. Puede especificar la voz directamente o no pasar parámetros para seleccionarla de una lista interactiva:
+   ```bash
+   # Opción A: Selección interactiva (Recomendado)
+   python live/voice_changer.py
+
+   # Opción B: Especificar la voz directamente
+   python live/voice_changer.py --voice beto_carnal
+   ```
+
+*Nota: El script validará primero contra la API (`GET /voices`). Si la voz especificada no existe, o si no se especificó ninguna, listará en consola todas las voces disponibles para que seleccione la de su preferencia ingresando su número.*
+
+### Parámetros opcionales:
+* `--api-url`: URL personalizada del backend FastAPI (por defecto `http://localhost:8000`).
+* `--threshold`: Umbral de energía VAD para detectar cuando empieza a hablar (por defecto `0.015`). Ajuste a un valor más alto si se encuentra en un entorno ruidoso.
+* `--silence`: Segundos de silencio consecutivos requeridos para detectar el fin de la frase y activar la transformación (por defecto `0.8`).
+
