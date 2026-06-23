@@ -1,0 +1,34 @@
+# Python files
+__pycache__/
+*.py[cod]
+*$py.class
+.ipynb_checkpoints/
+
+# Virtual environments
+.venv/
+venv/
+env/
+ENV/
+
+# Local model weights and generated files
+models/
+saved_voices/
+temp_uploads/
+
+# Node.js dependencies & Next.js builds
+node_modules/
+.next/
+out/
+build/
+*.tsbuildinfo
+.env*.local
+
+# OS-specific files
+.DS_Store
+.DS_Store?
+ehthumbs.db
+Thumbs.db
+
+# IDE configuration
+.vscode/
+.idea/
