@@ -26,11 +26,13 @@ CHANNELS = 1         # Mono audio
 BLOCK_SIZE = 1600    # 100ms blocks
 
 class LiveVoiceChanger:
-    def __init__(self, api_url, voice_name, threshold, silence_seconds):
+    def __init__(self, api_url, voice_name, threshold, silence_seconds, input_language="Spanish", output_language="English"):
         self.api_url = api_url.rstrip('/')
         self.voice_name = voice_name
         self.threshold = threshold
         self.silence_seconds = silence_seconds
+        self.input_language = input_language
+        self.output_language = output_language
         
         self.audio_queue = queue.Queue()
         self.is_running = False
@@ -166,7 +168,11 @@ class LiveVoiceChanger:
         try:
             # Send file to FastAPI router /voices/tts
             files = {'file': ('input.wav', wav_io, 'audio/wav')}
-            data = {'name': self.voice_name}
+            data = {
+                'name': self.voice_name,
+                'input_language': self.input_language,
+                'output_language': self.output_language
+            }
             
             res = requests.post(f"{self.api_url}/voices/tts", data=data, files=files, timeout=30)
             
@@ -260,14 +266,28 @@ def main():
     parser.add_argument("--voice", default=None, help="Nombre de la voz clonada (opcional, se listarán si no se especifica).")
     parser.add_argument("--threshold", type=float, default=0.015, help="Umbral de ruido/energía para VAD (ej. 0.015).")
     parser.add_argument("--silence", type=float, default=0.8, help="Segundos de silencio para cortar la frase.")
+    parser.add_argument("--input-lang", default="auto", help="Idioma de entrada del audio (default: auto).")
+    parser.add_argument("--output-lang", default="English", help="Idioma de salida sintetizado (default: English).")
     
     args = parser.parse_args()
     
+    allowed_languages = {"English", "French", "Portuguese", "Spanish", "Italian"}
+    if args.input_lang.lower() != "auto" and args.input_lang not in allowed_languages:
+        print(f"\033[91mError: Idioma de entrada '{args.input_lang}' no soportado.\033[0m")
+        print(f"Idiomas válidos: {sorted(list(allowed_languages))} o 'auto'")
+        sys.exit(1)
+    if args.output_lang not in allowed_languages:
+        print(f"\033[91mError: Idioma de salida '{args.output_lang}' no soportado.\033[0m")
+        print(f"Idiomas válidos: {sorted(list(allowed_languages))}")
+        sys.exit(1)
+        
     changer = LiveVoiceChanger(
         api_url=args.api_url,
         voice_name=args.voice,
         threshold=args.threshold,
-        silence_seconds=args.silence
+        silence_seconds=args.silence,
+        input_language=args.input_lang,
+        output_language=args.output_lang
     )
     
     # 1. Check API and validate requested voice

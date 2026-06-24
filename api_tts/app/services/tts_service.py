@@ -54,17 +54,18 @@ class TTSService:
         torch.save(voice_clone_prompt, vox_path)
         return vox_path
 
-    def generate_speech(self, text: str, voice_clone_prompt) -> bytes:
+    def generate_speech(self, text: str, voice_clone_prompt, language: str = "English") -> bytes:
         import io
         import soundfile as sf
         
         if not self.model:
             raise RuntimeError("TTSModel no está inicializado.")
             
-        print(f"Generando audio para el texto: '{text[:50]}...'")
+        print(f"Generando audio en idioma '{language}' para el texto: '{text[:50]}...'")
         wavs, fs = self.model.generate_voice_clone(
             text=text,
-            voice_clone_prompt=voice_clone_prompt
+            voice_clone_prompt=voice_clone_prompt,
+            language=language
         )
         
         buffer = io.BytesIO()

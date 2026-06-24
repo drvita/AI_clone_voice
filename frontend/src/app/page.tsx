@@ -1,6 +1,9 @@
 "use client";
 
 import React, { useState, useEffect, useRef } from "react";
+import { LanguageSelector } from "@/components/LanguageSelector";
+import { AudioPlayer } from "@/components/AudioPlayer";
+import { AudioRecorder } from "@/components/AudioRecorder";
 
 const API_BASE_URL = "/api";
 
@@ -9,10 +12,13 @@ export default function VoiceDashboard() {
   const [voices, setVoices] = useState<string[]>([]);
   const [isLoadingVoices, setIsLoadingVoices] = useState(true);
 
-  // Microphone Settings (default false for better quality in Voice Cloning)
-  const [echoCancellation, setEchoCancellation] = useState(false);
-  const [noiseSuppression, setNoiseSuppression] = useState(false);
-  const [micPermissionError, setMicPermissionError] = useState<string | null>(null);
+  // Language States (Default Spanish input / English output, auto for cloning)
+  const [cloneLanguage, setCloneLanguage] = useState("auto");
+  const [ttsInputLanguage, setTtsInputLanguage] = useState("auto");
+  const [ttsOutputLanguage, setTtsOutputLanguage] = useState("English");
+  const [supportedLanguages, setSupportedLanguages] = useState<string[]>([
+    "Spanish", "English", "French", "Portuguese", "Italian"
+  ]);
 
   // Cloning States
   const [cloneName, setCloneName] = useState("");
@@ -44,20 +50,29 @@ export default function VoiceDashboard() {
   const [isCloneDragOver, setIsCloneDragOver] = useState(false);
   const [isTtsDragOver, setIsTtsDragOver] = useState(false);
 
-  // Refs for File Inputs, MediaRecorders and Audio Chunks
+  // Refs for File Inputs
   const cloneFileInputRef = useRef<HTMLInputElement>(null);
   const ttsFileInputRef = useRef<HTMLInputElement>(null);
-  
-  const cloneMediaRecorderRef = useRef<MediaRecorder | null>(null);
-  const ttsMediaRecorderRef = useRef<MediaRecorder | null>(null);
-  
-  const cloneChunksRef = useRef<Blob[]>([]);
-  const ttsChunksRef = useRef<Blob[]>([]);
 
-  // Load voices on mount
+  // Load voices and languages on mount
   useEffect(() => {
     fetchVoices();
+    fetchLanguages();
   }, []);
+
+  const fetchLanguages = async () => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/voices/languages`);
+      if (res.ok) {
+        const data = await res.json();
+        if (data.languages && data.languages.length > 0) {
+          setSupportedLanguages(data.languages);
+        }
+      }
+    } catch (err) {
+      console.error("Error fetching languages:", err);
+    }
+  };
 
   const fetchVoices = async () => {
     setIsLoadingVoices(true);
@@ -111,136 +126,26 @@ export default function VoiceDashboard() {
     }
   };
 
-  // Start Recording Logic
-  const startRecording = async (target: "clone" | "tts") => {
-    setMicPermissionError(null);
-    if (target === "clone") {
-      setCloneError(null);
-      setCloneSuccess(null);
-      setCloneFile(null);
-      if (cloneRecordingUrl) {
-        URL.revokeObjectURL(cloneRecordingUrl);
-        setCloneRecordingUrl(null);
-      }
-    } else {
-      setTtsError(null);
-      setTtsFile(null);
-      if (ttsRecordingUrl) {
-        URL.revokeObjectURL(ttsRecordingUrl);
-        setTtsRecordingUrl(null);
-      }
+  // File cleanup helpers
+  const clearCloneFile = () => {
+    setCloneFile(null);
+    if (cloneRecordingUrl) {
+      URL.revokeObjectURL(cloneRecordingUrl);
+      setCloneRecordingUrl(null);
     }
-
-    try {
-      // Prompt microphone permissions with selected audio filters
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          echoCancellation: echoCancellation,
-          noiseSuppression: noiseSuppression,
-          autoGainControl: false, // always disabled for AI voicing
-          sampleRate: 48000
-        }
-      });
-
-      // Find the best audio container format supported by the browser
-      let selectedMimeType = "audio/webm";
-      let extension = "webm";
-      if (MediaRecorder.isTypeSupported("audio/ogg;codecs=opus")) {
-        selectedMimeType = "audio/ogg;codecs=opus";
-        extension = "ogg";
-      } else if (MediaRecorder.isTypeSupported("audio/webm;codecs=opus")) {
-        selectedMimeType = "audio/webm;codecs=opus";
-        extension = "webm";
-      } else if (MediaRecorder.isTypeSupported("audio/mp4")) {
-        selectedMimeType = "audio/mp4";
-        extension = "m4a";
-      }
-
-      const recorder = new MediaRecorder(stream, { mimeType: selectedMimeType });
-
-      if (target === "clone") {
-        cloneChunksRef.current = [];
-        recorder.ondataavailable = (e) => {
-          if (e.data.size > 0) {
-            cloneChunksRef.current.push(e.data);
-          }
-        };
-        recorder.onstop = () => {
-          const blob = new Blob(cloneChunksRef.current, { type: selectedMimeType });
-          const file = new File([blob], `recorded_voice.${extension}`, { type: selectedMimeType });
-          setCloneFile(file);
-          setCloneRecordingUrl(URL.createObjectURL(blob));
-          // Turn off microphone light
-          stream.getTracks().forEach(track => track.stop());
-        };
-        cloneMediaRecorderRef.current = recorder;
-        recorder.start();
-        setIsRecordingClone(true);
-      } else {
-        ttsChunksRef.current = [];
-        recorder.ondataavailable = (e) => {
-          if (e.data.size > 0) {
-            ttsChunksRef.current.push(e.data);
-          }
-        };
-        recorder.onstop = () => {
-          const blob = new Blob(ttsChunksRef.current, { type: selectedMimeType });
-          const file = new File([blob], `recorded_tts_input.${extension}`, { type: selectedMimeType });
-          setTtsFile(file);
-          setTtsRecordingUrl(URL.createObjectURL(blob));
-          stream.getTracks().forEach(track => track.stop());
-        };
-        ttsMediaRecorderRef.current = recorder;
-        recorder.start();
-        setIsRecordingTts(true);
-      }
-    } catch (err: any) {
-      console.error("Error accessing microphone:", err);
-      // Clean states
-      setIsRecordingClone(false);
-      setIsRecordingTts(false);
-
-      // Strict permission validation message
-      if (err.name === "NotAllowedError" || err.name === "PermissionDeniedError") {
-        setMicPermissionError(
-          "No se puede utilizar esta acción por falta de permisos. Por favor, conceda el permiso al micrófono en la barra de direcciones o configuración de su navegador."
-        );
-      } else {
-        setMicPermissionError(`No se pudo acceder al micrófono: ${err.message || err}`);
-      }
+    if (cloneFileInputRef.current) {
+      cloneFileInputRef.current.value = "";
     }
   };
 
-  // Stop Recording Logic
-  const stopRecording = (target: "clone" | "tts") => {
-    if (target === "clone" && cloneMediaRecorderRef.current) {
-      if (cloneMediaRecorderRef.current.state !== "inactive") {
-        cloneMediaRecorderRef.current.stop();
-      }
-      setIsRecordingClone(false);
-    } else if (target === "tts" && ttsMediaRecorderRef.current) {
-      if (ttsMediaRecorderRef.current.state !== "inactive") {
-        ttsMediaRecorderRef.current.stop();
-      }
-      setIsRecordingTts(false);
+  const clearTtsFile = () => {
+    setTtsFile(null);
+    if (ttsRecordingUrl) {
+      URL.revokeObjectURL(ttsRecordingUrl);
+      setTtsRecordingUrl(null);
     }
-  };
-
-  // Clear Mocks/Recordings
-  const clearRecording = (target: "clone" | "tts") => {
-    setMicPermissionError(null);
-    if (target === "clone") {
-      setCloneFile(null);
-      if (cloneRecordingUrl) {
-        URL.revokeObjectURL(cloneRecordingUrl);
-        setCloneRecordingUrl(null);
-      }
-    } else {
-      setTtsFile(null);
-      if (ttsRecordingUrl) {
-        URL.revokeObjectURL(ttsRecordingUrl);
-        setTtsRecordingUrl(null);
-      }
+    if (ttsFileInputRef.current) {
+      ttsFileInputRef.current.value = "";
     }
   };
 
@@ -259,6 +164,7 @@ export default function VoiceDashboard() {
 
     const formData = new FormData();
     formData.append("file", cloneFile);
+    formData.append("language", cloneLanguage);
 
     try {
       const res = await fetch(`${API_BASE_URL}/voices?name=${encodeURIComponent(cloneName.trim())}`, {
@@ -275,12 +181,7 @@ export default function VoiceDashboard() {
       setCloneSuccess(`¡Voz '${data.name}' clonada y guardada con éxito!`);
       setCloneTranscription(data.transcription || "");
       setCloneName("");
-      setCloneFile(null);
-      if (cloneRecordingUrl) {
-        URL.revokeObjectURL(cloneRecordingUrl);
-        setCloneRecordingUrl(null);
-      }
-      if (cloneFileInputRef.current) cloneFileInputRef.current.value = "";
+      clearCloneFile();
       
       // Refresh voices list and select new voice
       await fetchVoices();
@@ -321,6 +222,10 @@ export default function VoiceDashboard() {
     } else if (ttsFile) {
       formData.append("file", ttsFile);
     }
+
+    // Add translation languages
+    formData.append("input_language", ttsInputLanguage);
+    formData.append("output_language", ttsOutputLanguage);
 
     try {
       const res = await fetch(`${API_BASE_URL}/voices/tts`, {
@@ -386,29 +291,7 @@ export default function VoiceDashboard() {
         </p>
       </header>
 
-      {/* Mic Permission Alerts */}
-      {micPermissionError && (
-        <div className="alert alert-error" style={{ maxWidth: "800px", margin: "0 auto 2rem auto" }}>
-          <div>
-            <p style={{ fontWeight: 700, marginBottom: "0.2rem" }}>Permiso de Micrófono Denegado</p>
-            <p>{micPermissionError}</p>
-          </div>
-          <button 
-            type="button" 
-            onClick={() => setMicPermissionError(null)} 
-            style={{
-              background: "transparent", 
-              border: "none", 
-              color: "#ffb3b8", 
-              fontSize: "1.2rem", 
-              cursor: "pointer", 
-              marginLeft: "auto"
-            }}
-          >
-            ✕
-          </button>
-        </div>
-      )}
+
 
       {/* Main Dashboard Cards */}
       <main style={{
@@ -439,6 +322,16 @@ export default function VoiceDashboard() {
               />
             </div>
 
+            <LanguageSelector
+              id="clone-language"
+              label="Idioma del Audio de Referencia"
+              value={cloneLanguage}
+              onChange={setCloneLanguage}
+              disabled={isCloning}
+              languages={supportedLanguages}
+              showAuto={true}
+            />
+
             {/* Toggle Input Mode: Upload vs Record */}
             <div style={{
               display: "flex",
@@ -463,7 +356,7 @@ export default function VoiceDashboard() {
                 }}
                 onClick={() => {
                   setCloneSourceMode("upload");
-                  clearRecording("clone");
+                  clearCloneFile();
                 }}
                 disabled={isCloning || isRecordingClone}
               >
@@ -535,90 +428,16 @@ export default function VoiceDashboard() {
                 </div>
               </div>
             ) : (
-              <div className="form-group" style={{ background: "rgba(255, 255, 255, 0.02)", padding: "1.5rem", borderRadius: "16px", border: "1px solid rgba(255, 255, 255, 0.06)", marginBottom: "1.5rem" }}>
-                <label className="form-label" style={{ marginBottom: "1rem" }}>Grabar Muestra de Voz</label>
-                
-                {/* Audio Filters (Default OFF) */}
-                <div style={{ display: "flex", gap: "1.5rem", marginBottom: "1.5rem" }}>
-                  <label style={{ display: "flex", alignItems: "center", gap: "0.5rem", fontSize: "0.9rem", color: "var(--text-secondary)", cursor: "pointer" }}>
-                    <input
-                      type="checkbox"
-                      checked={echoCancellation}
-                      onChange={(e) => setEchoCancellation(e.target.checked)}
-                      disabled={isRecordingClone}
-                      style={{ accentColor: "var(--accent-color)" }}
-                    />
-                    Cancelación de Eco
-                  </label>
-                  <label style={{ display: "flex", alignItems: "center", gap: "0.5rem", fontSize: "0.9rem", color: "var(--text-secondary)", cursor: "pointer" }}>
-                    <input
-                      type="checkbox"
-                      checked={noiseSuppression}
-                      onChange={(e) => setNoiseSuppression(e.target.checked)}
-                      disabled={isRecordingClone}
-                      style={{ accentColor: "var(--accent-color)" }}
-                    />
-                    Reducción de Ruido
-                  </label>
-                </div>
-
-                {/* Recording Buttons */}
-                <div style={{ display: "flex", gap: "1rem", alignItems: "center" }}>
-                  {!isRecordingClone ? (
-                    <button
-                      type="button"
-                      className="btn"
-                      style={{
-                        background: "rgba(255, 255, 255, 0.08)",
-                        color: "var(--text-primary)",
-                        border: "1px solid rgba(255, 255, 255, 0.15)",
-                        flex: 1
-                      }}
-                      onClick={() => startRecording("clone")}
-                      disabled={isCloning}
-                    >
-                      🔴 Iniciar Grabación
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      className="btn"
-                      style={{
-                        background: "rgba(230, 57, 70, 0.2)",
-                        color: "#ffb3b8",
-                        border: "1px solid rgba(230, 57, 70, 0.4)",
-                        flex: 1,
-                        animation: "pulse 1.5s infinite"
-                      }}
-                      onClick={() => stopRecording("clone")}
-                    >
-                      ⏹️ Detener
-                    </button>
-                  )}
-                  {cloneFile && !isRecordingClone && (
-                    <button
-                      type="button"
-                      className="btn"
-                      style={{
-                        background: "transparent",
-                        color: "var(--text-secondary)",
-                        border: "1px solid rgba(255, 255, 255, 0.1)"
-                      }}
-                      onClick={() => clearRecording("clone")}
-                    >
-                      Descartar
-                    </button>
-                  )}
-                </div>
-
-                {/* Local recording player */}
-                {cloneRecordingUrl && !isRecordingClone && (
-                  <div style={{ marginTop: "1.2rem", display: "flex", flexDirection: "column", gap: "0.5rem" }}>
-                    <p style={{ fontSize: "0.85rem", fontWeight: 600, color: "var(--success-color)" }}>Muestra grabada lista:</p>
-                    <audio src={cloneRecordingUrl} controls style={{ width: "100%", height: "36px" }} />
-                  </div>
-                )}
-              </div>
+              <AudioRecorder
+                label="Grabar Muestra de Voz"
+                onAudioCaptured={(file, url) => {
+                  setCloneFile(file);
+                  setCloneRecordingUrl(url);
+                }}
+                onRecordingStateChange={setIsRecordingClone}
+                disabled={isCloning}
+                fileNamePrefix="recorded_voice"
+              />
             )}
 
             <button
@@ -715,6 +534,28 @@ export default function VoiceDashboard() {
               )}
             </div>
 
+            {/* Language Selectors */}
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "1rem", marginBottom: "1.5rem" }}>
+              <LanguageSelector
+                id="tts-input-language"
+                label="Idioma de Entrada (Texto/Audio)"
+                value={ttsInputLanguage}
+                onChange={setTtsInputLanguage}
+                disabled={isGenerating || isRecordingTts}
+                languages={supportedLanguages}
+                showAuto={true}
+              />
+              <LanguageSelector
+                id="tts-output-language"
+                label="Idioma de Salida (Síntesis)"
+                value={ttsOutputLanguage}
+                onChange={setTtsOutputLanguage}
+                disabled={isGenerating || isRecordingTts}
+                languages={supportedLanguages}
+                showAuto={false}
+              />
+            </div>
+
             {/* Toggle Modes: Text vs Audio */}
             <div style={{
               display: "flex",
@@ -804,7 +645,7 @@ export default function VoiceDashboard() {
                     }}
                     onClick={() => {
                       setTtsSourceMode("upload");
-                      clearRecording("tts");
+                      clearTtsFile();
                     }}
                     disabled={isGenerating || isRecordingTts}
                   >
@@ -874,90 +715,16 @@ export default function VoiceDashboard() {
                     </div>
                   </>
                 ) : (
-                  <div style={{ background: "rgba(255, 255, 255, 0.02)", padding: "1.2rem", borderRadius: "14px", border: "1px solid rgba(255, 255, 255, 0.05)" }}>
-                    <p style={{ fontSize: "0.9rem", color: "var(--text-secondary)", marginBottom: "0.8rem", fontWeight: 500 }}>Grabar Audio de Entrada</p>
-                    
-                    {/* Audio Filters (Default OFF) */}
-                    <div style={{ display: "flex", gap: "1.5rem", marginBottom: "1.2rem" }}>
-                      <label style={{ display: "flex", alignItems: "center", gap: "0.5rem", fontSize: "0.85rem", color: "var(--text-secondary)", cursor: "pointer" }}>
-                        <input
-                          type="checkbox"
-                          checked={echoCancellation}
-                          onChange={(e) => setEchoCancellation(e.target.checked)}
-                          disabled={isRecordingTts}
-                          style={{ accentColor: "var(--accent-color)" }}
-                        />
-                        Cancelación de Eco
-                      </label>
-                      <label style={{ display: "flex", alignItems: "center", gap: "0.5rem", fontSize: "0.85rem", color: "var(--text-secondary)", cursor: "pointer" }}>
-                        <input
-                          type="checkbox"
-                          checked={noiseSuppression}
-                          onChange={(e) => setNoiseSuppression(e.target.checked)}
-                          disabled={isRecordingTts}
-                          style={{ accentColor: "var(--accent-color)" }}
-                        />
-                        Reducción de Ruido
-                      </label>
-                    </div>
-
-                    {/* Recording Buttons */}
-                    <div style={{ display: "flex", gap: "1rem", alignItems: "center" }}>
-                      {!isRecordingTts ? (
-                        <button
-                          type="button"
-                          className="btn"
-                          style={{
-                            background: "rgba(255, 255, 255, 0.08)",
-                            color: "var(--text-primary)",
-                            border: "1px solid rgba(255, 255, 255, 0.15)",
-                            flex: 1
-                          }}
-                          onClick={() => startRecording("tts")}
-                          disabled={isGenerating}
-                        >
-                          🔴 Iniciar Grabación
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          className="btn"
-                          style={{
-                            background: "rgba(230, 57, 70, 0.2)",
-                            color: "#ffb3b8",
-                            border: "1px solid rgba(230, 57, 70, 0.4)",
-                            flex: 1,
-                            animation: "pulse 1.5s infinite"
-                          }}
-                          onClick={() => stopRecording("tts")}
-                        >
-                          ⏹️ Detener
-                        </button>
-                      )}
-                      {ttsFile && !isRecordingTts && (
-                        <button
-                          type="button"
-                          className="btn"
-                          style={{
-                            background: "transparent",
-                            color: "var(--text-secondary)",
-                            border: "1px solid rgba(255, 255, 255, 0.1)"
-                          }}
-                          onClick={() => clearRecording("tts")}
-                        >
-                          Descartar
-                        </button>
-                      )}
-                    </div>
-
-                    {/* Local recording player */}
-                    {ttsRecordingUrl && !isRecordingTts && (
-                      <div style={{ marginTop: "1rem", display: "flex", flexDirection: "column", gap: "0.4rem" }}>
-                        <p style={{ fontSize: "0.8rem", fontWeight: 600, color: "var(--success-color)" }}>Muestra grabada lista:</p>
-                        <audio src={ttsRecordingUrl} controls style={{ width: "100%", height: "36px" }} />
-                      </div>
-                    )}
-                  </div>
+                  <AudioRecorder
+                    label="Grabar Audio de Entrada"
+                    onAudioCaptured={(file, url) => {
+                      setTtsFile(file);
+                      setTtsRecordingUrl(url);
+                    }}
+                    onRecordingStateChange={setIsRecordingTts}
+                    disabled={isGenerating}
+                    fileNamePrefix="recorded_tts_input"
+                  />
                 )}
               </div>
             )}
@@ -981,20 +748,11 @@ export default function VoiceDashboard() {
 
           {/* Audio Output Result */}
           {generatedAudioUrl && (
-            <div className="audio-result">
-              <p style={{ fontWeight: 700, fontSize: "0.95rem", color: "var(--success-color)" }}>
-                ¡Audio Sintetizado Exitosamente!
-              </p>
-              <audio controls src={generatedAudioUrl} className="custom-audio" />
-              <a
-                href={generatedAudioUrl}
-                download={`${selectedVoice || "output"}_synthesized.wav`}
-                className="btn btn-primary"
-                style={{ padding: "0.7rem 1.2rem", fontSize: "0.9rem", textDecoration: "none" }}
-              >
-                📥 Descargar Archivo WAV
-              </a>
-            </div>
+            <AudioPlayer
+              src={generatedAudioUrl}
+              title="¡Audio Sintetizado Exitosamente!"
+              downloadName={`${selectedVoice || "output"}_synthesized.wav`}
+            />
           )}
 
           {ttsError && (

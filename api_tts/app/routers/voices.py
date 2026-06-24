@@ -34,12 +34,30 @@ async def list_voices():
             detail=f"Error al listar las voces guardadas: {str(e)}"
         )
 
+@router.get("/languages", response_model=dict)
+async def list_languages():
+    """
+    Retorna la lista de idiomas soportados por el motor de traducción y síntesis.
+    """
+    return {"languages": config.SUPPORTED_LANGUAGES}
+
 @router.post("/clone")
 async def clone_voice(
     request: Request,
     name: str = Query(..., description="Nombre identificador para la voz clonada"),
+    language: Optional[str] = Form(None, description="Idioma opcional del audio de referencia"),
     file: UploadFile = File(..., description="Archivo de audio de referencia (.mp3, .wav, o .m4a)")
 ):
+    # 0. Validate reference language if provided
+    if language and language.lower() != "auto":
+        matched_lang = next((l for l in config.SUPPORTED_LANGUAGES if l.lower() == language.lower()), None)
+        if not matched_lang:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Idioma de referencia '{language}' no soportado. Idiomas soportados: {config.SUPPORTED_LANGUAGES} o 'auto'"
+            )
+        language = matched_lang
+
     # 1. Validate file extension and content type
     file_ext = file.filename.split(".")[-1].lower() if file.filename else ""
     if file_ext not in config.SUPPORTED_AUDIO_FORMATS:
@@ -83,8 +101,8 @@ async def clone_voice(
         asr_service = request.app.state.asr_service
         tts_service = request.app.state.tts_service
         
-        print(f"Transcribiendo audio de referencia para '{name}'...")
-        transcription = asr_service.transcribe(temp_file_path)
+        print(f"Transcribiendo audio de referencia para '{name}' (idioma: {language or 'autodetectar'})...")
+        transcription = asr_service.transcribe(temp_file_path, language=language)
         if not transcription.strip():
             raise HTTPException(
                 status_code=400,
@@ -125,6 +143,8 @@ async def text_to_speech(
     request: Request,
     name: str = Form(..., description="Nombre de la voz clonada a cargar"),
     text: Optional[str] = Form(None, description="Texto a sintetizar"),
+    input_language: Optional[str] = Form("Spanish", description="Idioma de entrada del texto o audio"),
+    output_language: Optional[str] = Form("English", description="Idioma de salida de la voz sintetizada"),
     file: Optional[UploadFile] = File(None, description="Opcional: Audio a transcribir y sintetizar")
 ):
     # 1. Validate that we have at least text or file
@@ -134,7 +154,28 @@ async def text_to_speech(
             detail="Debe proporcionar el parámetro 'text' o cargar un archivo de audio 'file'."
         )
 
-    # 2. Validate that the voice embedding exists
+    # 2. Validate input and output languages
+    if input_language and input_language.lower() != "auto":
+        matched_in = next((l for l in config.SUPPORTED_LANGUAGES if l.lower() == input_language.lower()), None)
+        if not matched_in:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Idioma de entrada '{input_language}' no soportado. Idiomas soportados: {config.SUPPORTED_LANGUAGES} o 'auto'"
+            )
+        input_language = matched_in
+    elif input_language and input_language.lower() == "auto":
+        input_language = "auto"
+
+    if output_language:
+        matched_out = next((l for l in config.SUPPORTED_LANGUAGES if l.lower() == output_language.lower()), None)
+        if not matched_out:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Idioma de salida '{output_language}' no soportado. Idiomas soportados: {config.SUPPORTED_LANGUAGES}"
+            )
+        output_language = matched_out
+
+    # 3. Validate that the voice embedding exists
     vox_path = os.path.join(config.SAVED_VOICES_DIR, f"{name}_voice.pt")
     if not os.path.exists(vox_path):
         raise HTTPException(
@@ -142,7 +183,7 @@ async def text_to_speech(
             detail=f"No se encontró la voz clonada '{name}'. Por favor, clónela primero."
         )
 
-    # 3. If file is provided, validate it's audio and transcribe it
+    # 4. If file is provided, validate it's audio and transcribe it
     if file:
         file_ext = file.filename.split(".")[-1].lower() if file.filename else ""
         if file_ext not in config.SUPPORTED_AUDIO_FORMATS:
@@ -172,8 +213,8 @@ async def text_to_speech(
                 )
                 
             asr_service = request.app.state.asr_service
-            print(f"Transcribiendo audio de entrada para TTS...")
-            transcription = asr_service.transcribe(temp_file_path)
+            print(f"Transcribiendo audio de entrada para TTS (idioma guiado: {input_language})...")
+            transcription = asr_service.transcribe(temp_file_path, language=input_language)
             if not transcription.strip():
                 raise HTTPException(
                     status_code=400,
@@ -188,7 +229,28 @@ async def text_to_speech(
                 except Exception as cleanup_err:
                     print(f"Error al limpiar archivo temporal de TTS: {cleanup_err}")
 
-    # 4. Load the voice embedding
+    # 5. Perform cross-lingual translation if languages differ and we have text
+    if text and input_language and output_language and input_language != output_language:
+        lang_mapping = {
+            "English": "en",
+            "French": "fr",
+            "Portuguese": "pt",
+            "Spanish": "es",
+            "Italian": "it"
+        }
+        src_code = "auto" if input_language == "auto" else lang_mapping.get(input_language)
+        tgt_code = lang_mapping.get(output_language)
+        if src_code and tgt_code:
+            from deep_translator import GoogleTranslator
+            print(f"Traduciendo texto de {input_language} ({src_code}) a {output_language} ({tgt_code})...")
+            try:
+                translated_text = GoogleTranslator(source=src_code, target=tgt_code).translate(text)
+                print(f"Texto original: '{text}' -> Texto traducido: '{translated_text}'")
+                text = translated_text
+            except Exception as trans_err:
+                print(f"Error durante la traducción: {trans_err}. Se continuará con el texto original.")
+
+    # 6. Load the voice embedding
     try:
         device = request.app.state.tts_service.device
         print(f"Cargando embedding de voz '{name}' desde {vox_path}...")
@@ -199,10 +261,10 @@ async def text_to_speech(
             detail=f"Error al cargar el embedding de voz: {str(e)}"
         )
 
-    # 5. Synthesize speech using the text
+    # 7. Synthesize speech using the text and output language
     try:
         tts_service = request.app.state.tts_service
-        wav_bytes = tts_service.generate_speech(text, voice_clone_prompt)
+        wav_bytes = tts_service.generate_speech(text, voice_clone_prompt, language=output_language)
         
         import io
         return StreamingResponse(

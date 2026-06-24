@@ -21,3 +21,7 @@ ALLOWED_CORS_ORIGINS = [
         "http://localhost:3000,http://localhost:8000"
     ).split(",")
 ]
+
+# Supported Languages (Centralized)
+SUPPORTED_LANGUAGES = ["Spanish", "English", "French", "Portuguese", "Italian"]
+

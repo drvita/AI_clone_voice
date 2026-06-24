@@ -1,5 +1,6 @@
 import os
 import torch
+from typing import Optional
 from qwen_asr import Qwen3ASRModel
 from huggingface_hub import snapshot_download
 from app import config
@@ -35,11 +36,14 @@ class ASRService:
             self.model.model.to(self.device)
         print("¡Modelo ASR cargado exitosamente!")
 
-    def transcribe(self, audio_path: str) -> str:
+    def transcribe(self, audio_path: str, language: Optional[str] = None) -> str:
         if not self.model:
             raise RuntimeError("ASRModel no está inicializado.")
         
-        results = self.model.transcribe(audio_path)
+        # If language is "auto" or not specified, we pass None to let the model auto-detect
+        asr_lang = None if not language or language.lower() == "auto" else language
+        
+        results = self.model.transcribe(audio_path, language=asr_lang)
         if not results:
             return ""
         return results[0].text
