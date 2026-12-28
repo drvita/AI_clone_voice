@@ -11,6 +11,9 @@ from src.data.engines.qwen_tts import QwenTTSEngine
 from src.data.protocols import ASREngine, StorageBackend, TTSEngine, VoiceRepositoryProtocol
 from src.data.storage import LocalStorageBackend
 from src.data.voice_repository import VoiceRepository
+from src.services.audio_normalizer import AudioNormalizerService
+from src.services.speech_synthesis import SpeechSynthesisService
+from src.services.voice_cloning import VoiceCloningService
 
 
 def build_storage_backend(settings: Settings) -> LocalStorageBackend:
@@ -43,6 +46,14 @@ def build_engines(settings: Settings) -> tuple[ASREngine, TTSEngine]:
     )
 
 
+def build_audio_normalizer(settings: Settings) -> AudioNormalizerService:
+    return AudioNormalizerService(
+        allowed_formats=settings.audio_formats_list,
+        max_upload_mb=settings.max_upload_mb,
+        target_sample_rate=settings.target_sample_rate,
+    )
+
+
 def get_settings(request: Request) -> Settings:
     return request.app.state.settings
 
@@ -61,3 +72,11 @@ def get_asr_engine(request: Request) -> ASREngine:
 
 def get_tts_engine(request: Request) -> TTSEngine:
     return request.app.state.tts_engine
+
+
+def get_voice_cloning_service(request: Request) -> VoiceCloningService:
+    return request.app.state.voice_cloning_service
+
+
+def get_speech_synthesis_service(request: Request) -> SpeechSynthesisService:
+    return request.app.state.speech_synthesis_service
