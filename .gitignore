@@ -14,6 +14,13 @@ ENV/
 models/
 saved_voices/
 temp_uploads/
+storage/
+generated_audio/
+
+# Environment variables
+.env
+.env.*
+!.env.example
 
 # Node.js dependencies & Next.js builds
 node_modules/
@@ -32,3 +39,6 @@ Thumbs.db
 # IDE configuration
 .vscode/
 .idea/
+
+# Memoria operativa, especificaciones y evidencias del harness agéntico
+02-docs/
