@@ -1,8 +1,14 @@
 # Qwen3 Voice Cloning Studio
 
+[![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-0F766E.svg)](LICENSE)
+
 Local-first **voice cloning and text-to-speech (TTS)** modular monolith built with **FastAPI**, **Qwen3** (`Qwen3-ASR-0.6B` and `Qwen3-TTS-12Hz-1.7B-Base`), and a lightweight mobile-first web UI.
 
-Licensed under **Apache License 2.0** — commercial use permitted.
+## Use Cases & Highlights
+
+- **Private Local-First Audio:** Clone custom voices and synthesize speech without sending voice samples to third-party cloud APIs.
+- **Instant Zero-GPU Evaluation:** Ships with `MOCK_MODELS=true` mode to test the full UI, REST API, and WAV pipeline without downloading ~4 GB of weights.
+- **Production-Grade Modularity:** Strict 3-tier boundaries enforced automatically by `import-linter`, anti-path-traversal storage guards, and versioned metadata schemas.
 
 ## Architecture (3-Tier Modular Monolith)
 
