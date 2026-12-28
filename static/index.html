@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Qwen3 Voice Cloning Studio</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/css/styles.css">
+</head>
+<body>
+  <div class="studio-shell">
+    <header class="studio-header">
+      <div class="brand-group">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <div>
+          <h1 class="brand-title">Qwen3 Voice Studio</h1>
+          <p class="brand-subtitle">Local-first ASR &amp; TTS console</p>
+        </div>
+      </div>
+      <div class="status-badge" id="status-badge" aria-live="polite">
+        <span class="status-dot" id="status-dot"></span>
+        <span class="status-text" id="status-text">connecting…</span>
+      </div>
+    </header>
+
+    <nav class="tab-bar" role="tablist" aria-label="Flujos principales">
+      <button
+        type="button"
+        role="tab"
+        id="tab-clone"
+        class="tab-btn is-active"
+        aria-selected="true"
+        aria-controls="panel-clone"
+      >
+        Clonar Voz
+      </button>
+      <button
+        type="button"
+        role="tab"
+        id="tab-synthesize"
+        class="tab-btn"
+        aria-selected="false"
+        aria-controls="panel-synthesize"
+      >
+        Sintetizar
+      </button>
+    </nav>
+
+    <main class="studio-main">
+      <div id="feedback-banner" class="feedback-banner" role="status" aria-live="polite" hidden></div>
+
+      <!-- Flow 1: Voice Cloning -->
+      <section id="panel-clone" class="panel" role="tabpanel" aria-labelledby="tab-clone">
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title">Nueva Voz de Referencia</h2>
+            <span class="mono-tag">PCM · 24 kHz MONO</span>
+          </div>
+
+          <form id="clone-form" class="studio-form" novalidate>
+            <div class="field-grid">
+              <label class="field">
+                <span class="field-label">Identificador (ID)</span>
+                <input
+                  id="voice-name"
+                  name="name"
+                  type="text"
+                  class="input mono"
+                  placeholder="studio_narrator"
+                  pattern="[a-zA-Z0-9_-]{1,64}"
+                  maxlength="64"
+                  required
+                  autocomplete="off"
+                >
+                <span class="field-hint">Solo letras, números, guion y guion bajo.</span>
+              </label>
+
+              <label class="field">
+                <span class="field-label">Etiqueta visible</span>
+                <input
+                  id="voice-label"
+                  name="label"
+                  type="text"
+                  class="input"
+                  placeholder="Studio Narrator"
+                  maxlength="80"
+                >
+              </label>
+            </div>
+
+            <label class="field">
+              <span class="field-label">Idioma de referencia</span>
+              <select id="clone-language" name="language" class="input mono">
+                <option value="auto">auto (detectar)</option>
+              </select>
+            </label>
+
+            <div class="audio-source-block">
+              <span class="field-label">Audio de referencia (.wav, .mp3, .m4a, .ogg, .webm)</span>
+              <div class="audio-source-actions">
+                <label class="file-picker" for="voice-file">
+                  <span id="file-picker-label">Seleccionar archivo</span>
+                  <input
+                    id="voice-file"
+                    name="file"
+                    type="file"
+                    accept=".wav,.mp3,.m4a,.ogg,.webm,audio/*"
+                  >
+                </label>
+                <button type="button" id="record-btn" class="btn btn-secondary mono">
+                  ● Grabar
+                </button>
+              </div>
+              <p class="field-hint mono" id="audio-source-status">Sin audio seleccionado</p>
+              <audio id="clone-preview" class="audio-player" controls hidden></audio>
+            </div>
+
+            <button type="submit" id="clone-submit" class="btn btn-primary">
+              Clonar y Guardar Voz
+            </button>
+          </form>
+
+          <div id="transcript-box" class="transcript-box" hidden>
+            <div class="transcript-header">
+              <span class="mono-tag">TRANSCRIPCIÓN ASR</span>
+              <span class="mono-meta" id="transcript-voice-id"></span>
+            </div>
+            <p id="transcript-text" class="transcript-text"></p>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title">Voces Guardadas</h2>
+            <span class="mono-tag" id="voices-count">0 voces</span>
+          </div>
+          <div id="voices-list" class="voices-list"></div>
+          <p id="voices-empty" class="empty-state">Aún no hay voces clonadas. Crea la primera arriba.</p>
+        </div>
+      </section>
+
+      <!-- Flow 2: Speech Synthesis -->
+      <section id="panel-synthesize" class="panel" role="tabpanel" aria-labelledby="tab-synthesize" hidden>
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title">Síntesis de Voz (TTS)</h2>
+            <span class="mono-tag">WAV · 16-BIT</span>
+          </div>
+
+          <form id="synth-form" class="studio-form" novalidate>
+            <div class="field-grid">
+              <label class="field">
+                <span class="field-label">Voz clonada</span>
+                <select id="synth-voice" name="voice_name" class="input mono" required>
+                  <option value="">Selecciona una voz…</option>
+                </select>
+              </label>
+
+              <label class="field">
+                <span class="field-label">Idioma de salida</span>
+                <select id="synth-language" name="language" class="input mono" required>
+                </select>
+              </label>
+            </div>
+
+            <label class="field">
+              <span class="field-label">Texto a sintetizar</span>
+              <textarea
+                id="synth-text"
+                name="text"
+                class="input textarea"
+                rows="5"
+                maxlength="2000"
+                placeholder="Escribe el texto que quieres escuchar con la voz seleccionada…"
+                required
+              ></textarea>
+              <span class="field-hint mono" id="char-counter">0 / 2000</span>
+            </label>
+
+            <button type="submit" id="synth-submit" class="btn btn-primary">
+              Generar Audio
+            </button>
+          </form>
+        </div>
+
+        <div id="synth-result-card" class="card" hidden>
+          <div class="card-header">
+            <h2 class="card-title">Audio Generado</h2>
+            <span class="mono-tag" id="synth-meta-tag"></span>
+          </div>
+          <audio id="synth-audio" class="audio-player" controls></audio>
+          <div class="result-actions">
+            <a id="download-btn" class="btn btn-secondary mono" href="#" download>
+              Descargar WAV
+            </a>
+            <button type="button" id="share-btn" class="btn btn-secondary mono">
+              Compartir enlace
+            </button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="studio-footer mono">
+      <span>Qwen3 Voice Cloning Studio</span>
+      <span>Apache 2.0 · Local-first</span>
+    </footer>
+  </div>
+
+  <script src="/static/js/app.js" defer></script>
+</body>
+</html>

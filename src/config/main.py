@@ -10,6 +10,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 
 from src.config.dependencies import (
     build_audio_normalizer,
@@ -19,6 +20,7 @@ from src.config.dependencies import (
 )
 from src.config.settings import Settings
 from src.presentation.api import health, synthesis, voices
+from src.presentation.web import routes as web_routes
 from src.services.exceptions import ConflictError, NotFoundError, ValidationError
 from src.services.speech_synthesis import SpeechSynthesisService
 from src.services.voice_cloning import VoiceCloningService
@@ -121,6 +123,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(health.router)
     app.include_router(voices.router)
     app.include_router(synthesis.router)
+    if web_routes.STATIC_DIR.is_dir():
+        app.mount("/static", StaticFiles(directory=str(web_routes.STATIC_DIR)), name="static")
+    app.include_router(web_routes.router)
     return app
 
 
