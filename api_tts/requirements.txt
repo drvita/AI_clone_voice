@@ -1,9 +1,0 @@
-fastapi
-uvicorn
-python-multipart
-torch>=2.0.0
-torchaudio
-qwen-asr
-onnxruntime
-einops
-librosa

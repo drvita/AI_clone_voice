@@ -1,0 +1,19 @@
+services:
+  voice-cloning:
+    build: .
+    ports:
+      - "8000:8000"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      MOCK_MODELS: ${MOCK_MODELS:-true}
+      MODELS_DIR: /app/models
+      STORAGE_DIR: /app/storage
+      SAVED_VOICES_DIR: /app/saved_voices
+      GENERATED_AUDIO_DIR: /app/generated_audio
+    volumes:
+      - ./models:/app/models
+      - ./storage:/app/storage
+      - ./saved_voices:/app/saved_voices
+      - ./generated_audio:/app/generated_audio
