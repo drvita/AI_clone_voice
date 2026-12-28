@@ -1,0 +1,9 @@
+-r requirements.txt
+torch>=2.0.0
+torchaudio>=2.0.0
+qwen-asr
+qwen-tts
+huggingface-hub
+onnxruntime
+einops
+librosa

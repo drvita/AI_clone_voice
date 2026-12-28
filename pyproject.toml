@@ -1,0 +1,86 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "qwen3-voice-cloning-studio"
+version = "1.0.0"
+description = "Local-first voice cloning and TTS studio built with Qwen3 and a strict 3-tier modular monolith architecture."
+readme = "README.md"
+license = { text = "Apache-2.0" }
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.115.0",
+    "uvicorn>=0.32.0",
+    "python-multipart>=0.0.12",
+    "pydantic>=2.9.0",
+    "pydantic-settings>=2.6.0",
+    "soundfile>=0.12.1",
+]
+
+[project.optional-dependencies]
+ml = [
+    "torch>=2.0.0",
+    "torchaudio>=2.0.0",
+    "qwen-asr",
+    "qwen-tts",
+    "huggingface-hub",
+    "onnxruntime",
+    "einops",
+    "librosa",
+]
+dev = [
+    "pytest>=8.0.0",
+    "httpx>=0.27.0",
+    "ruff>=0.7.0",
+    "import-linter>=2.1.0",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+ignore = ["B008"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-q"
+
+[tool.importlinter]
+root_package = "src"
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "Strict 3-tier architecture (presentation -> services -> data)"
+type = "layers"
+layers = [
+    "src.presentation",
+    "src.services",
+    "src.data",
+]
+
+[[tool.importlinter.contracts]]
+name = "Services must not depend on FastAPI or Starlette"
+type = "forbidden"
+source_modules = [
+    "src.services",
+]
+forbidden_modules = [
+    "fastapi",
+    "starlette",
+]
+
+[[tool.importlinter.contracts]]
+name = "Presentation must not import data layer directly"
+type = "forbidden"
+source_modules = [
+    "src.presentation",
+]
+forbidden_modules = [
+    "src.data",
+]
+allow_indirect_imports = true
